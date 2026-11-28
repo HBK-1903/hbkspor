@@ -77,6 +77,8 @@ export interface TrainingSession {
   kind: SessionKind;
   title: string;
   minutes: number;
+  /** Optional whole-session RPE (0–10) for subjective internal training-load tracking. */
+  sessionRpe?: number;
   xp: number;
   date: string;
   note?: string;

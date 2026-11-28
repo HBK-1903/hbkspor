@@ -1,0 +1,5 @@
+# Local-only analysis stack. Install PyTorch separately for the computer's CPU/CUDA setup.
+ultralytics==8.3.246
+boxmot @ git+https://github.com/mikel-brostrom/boxmot.git@v16.0.7
+numpy>=1.26
+opencv-python>=4.9

@@ -1,0 +1,29 @@
+.training-load-workspace { display:grid; gap:12px; }
+.training-load-intro { border-color:#476747; background:linear-gradient(135deg,#17251b,#111914 75%); }
+.training-load-intro h2,.training-load-chart h2 { margin:0; }
+.training-load-disclaimer,.training-load-footnote { color:var(--muted); font-size:10px; line-height:1.5; }
+.training-load-disclaimer { margin-top:10px; padding:9px 10px; border-left:2px solid #e3ba5e; background:#e3ba5e0d; }
+.training-load-current { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; border-color:#5f7b43; background:#19231a; }
+.training-load-current .eyebrow { margin-bottom:5px; }
+.training-load-current strong { color:#eaffc8; font-family:"Barlow Condensed",sans-serif; font-size:42px; line-height:1; font-variant-numeric:tabular-nums; }
+.training-load-current span { color:var(--muted); font-size:11px; font-weight:800; }
+.training-load-current p:last-child { margin:0; color:var(--muted); font-size:11px; }
+.training-load-week { display:grid; grid-template-columns:minmax(74px,104px) 1fr 45px 42px; align-items:center; gap:7px; margin-top:13px; }
+.training-load-week__label { color:var(--muted); font-size:9px; white-space:nowrap; }
+.training-load-week__track { height:9px; overflow:hidden; border-radius:99px; background:#ffffff12; }
+.training-load-week__track i { display:block; height:100%; border-radius:inherit; background:linear-gradient(90deg,#70bf55,#d4f67b); }
+.training-load-week b { color:var(--text); font-size:10px; text-align:right; font-variant-numeric:tabular-nums; }
+.training-load-week small { color:var(--muted); font-size:8px; text-align:right; }
+.training-load-days { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:7px; height:144px; margin-top:15px; }
+.training-load-day { display:grid; grid-template-rows:16px 1fr 18px; justify-items:center; gap:5px; min-width:0; }
+.training-load-day > span { color:var(--muted); font-size:9px; text-transform:capitalize; }
+.training-load-day__area { display:flex; align-items:end; justify-content:center; width:100%; height:100%; border-bottom:1px solid #ffffff18; }
+.training-load-day__area i { display:block; width:min(28px,72%); min-height:0; border-radius:6px 6px 2px 2px; background:#6f9c4a; }
+.training-load-day__area i.is-today { background:var(--green); }
+.training-load-day b { color:var(--muted); font-size:8px; font-variant-numeric:tabular-nums; }
+.training-load-empty { border-style:dashed; }
+.training-load-empty h3 { margin:0 0 7px; }
+@media (max-width:390px) {
+  .training-load-week { grid-template-columns:75px 1fr 36px 34px; gap:5px; }
+  .training-load-week__label { font-size:8px; }
+}
