@@ -88,7 +88,7 @@ export function exportJson(data: AppData): void {
 }
 
 export function buildSessionsCsv(data: AppData): string {
-  const header = ['Tarih', 'Tür', 'Antrenman', 'Dakika', 'XP', 'Not', 'Hareket', 'Set', 'Tekrar', 'Ağırlık (kg)', 'RPE', 'Dinlenme (sn)', 'Maç dakikası', 'Olay', 'Olay ayrıntısı', 'GPS dosyası', 'GPS mesafe (km)', 'GPS süre (sn)', 'Sesli not', 'Maç medyası'];
+  const header = ['Tarih', 'Tür', 'Antrenman', 'Dakika', 'XP', 'Not', 'Hareket', 'Set', 'Tekrar', 'Ağırlık (kg)', 'RPE', 'Dinlenme (sn)', 'Maç dakikası', 'Olay', 'Olay ayrıntısı', 'GPS dosyası', 'GPS mesafe (km)', 'GPS süre (sn)', 'Sesli not', 'Maç medyası', 'Seans RPE'];
   const eventLabels: Record<string, string> = { goal: 'Gol', assist: 'Asist', 'yellow-card': 'Sarı kart', 'red-card': 'Kırmızı kart', substitution: 'Oyuncu değişikliği', note: 'Not' };
   const sessionRows = data.sessions.flatMap((session) => {
     const sessionFields = [session.date, session.kind, session.title, String(session.minutes), String(session.xp), session.note ?? '', '', '', '', session.voiceNoteId ? 'Cihazda (dosya dışa aktarılmadı)' : '', session.matchMediaIds?.length ? 'Cihazda (dosya dışa aktarılmadı)' : ''];
@@ -103,11 +103,11 @@ export function buildSessionsCsv(data: AppData): string {
     const eventRows = (session.matchEvents ?? []).map((event) => [
       ...sessionFields, '', '', '', '', '', '', String(event.minute), eventLabels[event.type] ?? event.type, event.detail ?? '',
     ]);
-    return [...exerciseRows, ...eventRows];
+    return [...exerciseRows, ...eventRows].map((row) => [...row, session.sessionRpe === undefined ? '' : String(session.sessionRpe)]);
   });
   const gpsRows = (data.gpsActivities ?? []).map((activity) => [
     activity.date, 'gps', 'İçe aktarılan GPX', '', '', '', '', '', '', '', '', '', '', '', '',
-    activity.fileName, String(activity.distanceKm), String(activity.durationSeconds), '', '',
+    activity.fileName, String(activity.distanceKm), String(activity.durationSeconds), '', '', '',
   ]);
   const rows: string[][] = [header, ...sessionRows, ...gpsRows];
   const csv = rows.map((row) => row.map((cell) => `"${cell.replace(/"/g, '""')}"`).join(';')).join('\r\n');

@@ -30,7 +30,8 @@ Dağıtılabilir dosyalar `dist/` dizinine yazılır. Cloudflare Pages gibi stat
 ## Antrenman ve kas yükü takibi
 
 - Gym kaydına hazır hareketlerden bir veya daha fazlası eklenebilir; son Gym kaydını tek dokunuşla kopyalayabilir veya Gym/Saha şablonu kaydedip yeniden kullanabilirsin. Ana ekrandaki **Kayıtlı şablonlar** kartı tek dokunuşla hızlı başlatır. Şablonlar JSON yedeğinin parçasıdır.
-- Her setin tekrar, dış yük (kg), dinlenme süresi ve kullanıcının bildirdiği RPE (1–10) ayrı saklanır; böylece setler arası değişiklikler korunur.
+- Her setin tekrar, dış yük (kg), dinlenme süresi ve kullanıcının bildirdiği set RPE’si (1–10) ayrı saklanır; böylece setler arası değişiklikler korunur.
+- Seans kaydında isteğe bağlı genel zorluk RPE’si (0–10) girilebilir. İstatistikler → **Seans yükü** yalnızca girilmiş RPE × dakika değerlerini (AU) dört haftalık ve günlük olarak özetler; eski/RPE’siz seansları sıfır saymaz. Bu öznel bir günlük özetidir, sakatlık veya hazır oluş tahmini üretmez.
 - İstatistikler → **Kas yükü** görünümü, 1/4/12 haftalık filtre, ön/arka vücut haritası, kas grubu grafiği, antrenman ısı haritası ve hareket ilerleme grafiği sunar.
 - Ana kas için set başına 1, yardımcı kas için 0,5 **kas-set eşdeğeri** sayılır.
 - Hareket hacmi `set × tekrar × girilen kg` olarak hesaplanır. Ağırlıksız hareketlerde setler sayılır ama dış yük tonajı gösterilmez.
@@ -76,3 +77,9 @@ Worker cihaz aboneliklerini ve ileri tarihli hatırlatmaları D1’de tutar, cro
 - `public/`: PWA manifesti, ikonlar ve service worker
 
 Profil, antrenman, şablon, maç olayı ve test verileri `hbk_spor_rebuild_v1` anahtarıyla bu tarayıcıda saklanır. Hareket kaydı her seansın içine kas eşleştirme anlık görüntüsüyle kaydedilir; böylece katalog değişikliği geçmiş raporları sessizce değiştirmez. Eski dağıtım sürümünün IndexedDB kayıtlarına geçiş yapılmaz veya onlar değiştirilmez.
+
+## Sabit kamera maç videosu analizi (yerel prototip)
+
+İstatistik → **Video analizi** bölümünde video tarayıcıda yerel açılır, kullanıcı izlenecek oyuncuyu bir karede işaretler ve analiz hazırlık JSON’u çıkarır. `local-analysis/` içindeki Python aracı yerel futbolcu algılama/BoT-SORT + OSNet yeniden tanımlama ile oyuncu izini üretmeye çalışır; belirsiz eşleşmeleri ve boşlukları raporlar. Ayrı deneysel action pipeline, kullanıcı etiketleriyle R3D-18 modelini eğitip gözden geçirilmesi gereken aksiyon adayları çıkarabilir; sabit kamera örnekleriyle eğitilmeden ve doğrulanmadan otomatik maç istatistiği değildir. Video, kareler ve oyuncu görüntüleri D1’e yüklenmez.
+
+Yerel kurulum, model/checkpoint koşulları ve isteğe bağlı D1 sonuç API’si için `local-analysis/README.md` ve `analysis-worker/README.md` dosyalarına bak. D1 Worker/migration kaynakları örnektir; bu depodan canlı veritabanına veya Worker’a dağıtım yapılmaz.

@@ -86,6 +86,7 @@ function validSession(value: unknown): value is TrainingSession {
   return id(value.id) && typeof value.kind === 'string' && SESSION_KINDS.has(value.kind as SessionKind)
     && string(value.title, 120) && dateKey(value.date)
     && finite(value.minutes, 0, 600) && Number.isInteger(value.minutes)
+    && (value.sessionRpe === undefined || (finite(value.sessionRpe, 0, 10) && Number.isInteger(value.sessionRpe)))
     && finite(value.xp, 0, 10000)
     && (value.note === undefined || string(value.note, 2000))
     && (value.score === undefined || string(value.score, 80))

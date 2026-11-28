@@ -36,6 +36,15 @@ describe('validated application backups', () => {
     expect(result.invalidFields).toContain('gpsActivities');
   });
 
+  it('validates optional session RPE while preserving older session records', () => {
+    const result = validateAppBackup(JSON.stringify({
+      ...data,
+      sessions: [{ ...session, sessionRpe: 0 }, { ...session, id: 'bad-rpe', sessionRpe: 11 }],
+    }));
+    expect(result.data.sessions).toEqual([{ ...session, sessionRpe: 0 }]);
+    expect(result.counts.sessions).toEqual({ valid: 1, total: 2, rejected: 1 });
+  });
+
   it('rejects prototype-mutating object keys in keyed backup data', () => {
     const result = validateAppBackup('{"sessions":[],"completedGoals":[],"skillTestTargets":{"__proto__":2,"safe":3}}');
     expect(result.data.skillTestTargets).toEqual({ safe: 3 });

@@ -31,9 +31,11 @@ import { clearMatchMedia, clearVoiceNotes, deleteMatchMedia, deleteVoiceNote, ex
 import { MAX_MEDIA_ARCHIVE_FILE_BYTES } from './media-backup';
 import { MatchMediaGallery, MatchMediaPicker } from './MatchMedia';
 import type { PendingMatchMedia } from './MatchMedia';
+import MatchVideoAnalysis from './MatchVideoAnalysis';
 import { NotificationSettings } from './NotificationSettings';
 import { getDueNotifications } from './notification-schedule';
 import { CoachReport, SeasonJournal } from './report-journal';
+import TrainingLoad from './TrainingLoad';
 import { expandWeeklyPlan } from './weekly-plan';
 import type { WeeklyPlanDraft } from './weekly-plan';
 import { buildPushSchedule } from './push-schedule';
@@ -64,6 +66,7 @@ const LABELS: Record<SessionKind, string> = {
 };
 
 const MATCH_EVENT_LABELS: Record<MatchEventType, string> = { goal: 'Gol', assist: 'Asist', 'yellow-card': 'Sarı kart', 'red-card': 'Kırmızı kart', substitution: 'Oyuncu değişikliği', note: 'Not' };
+const SESSION_RPE_LABELS = ['0 · Efor yok', '1 · Çok hafif', '2 · Hafif', '3 · Orta', '4 · Biraz zor', '5 · Zor', '6 · Zor', '7 · Çok zor', '8 · Çok zorlayıcı', '9 · Neredeyse maksimum', '10 · Maksimum'];
 const SKILL_TEST_TEMPLATES = [
   { id: 'sprint-10m', name: '10 m sprint', category: 'Hız', unit: 'sn', lowerIsBetter: true },
   { id: 'sprint-20m', name: '20 m sprint', category: 'Hız', unit: 'sn', lowerIsBetter: true },
@@ -75,6 +78,7 @@ const SKILL_TEST_TEMPLATES = [
 
 const shortDate = (value: string) => new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'short' }).format(new Date(`${value}T12:00:00`));
 const numberFormat = (value: number, maximumFractionDigits = 1) => new Intl.NumberFormat('tr-TR', { maximumFractionDigits }).format(value);
+const fmtSessionLoad = (minutes: number, rpe: number) => numberFormat(minutes * rpe, 0);
 type RestorePreview = { fileName: string; backup: ValidatedAppBackup };
 type MediaRestorePreview = { fileName: string; voiceNotes: number; matchMedia: number; byteLength: number };
 
@@ -95,7 +99,7 @@ const freshSetDraft = (): SetDraft => ({ reps: '10', weightKg: '0', rpe: '7', re
 export default function App() {
   const [data, setData] = useState<AppData>(() => loadAppData());
   const [tab, setTab] = useState<'home' | 'calendar' | 'stats' | 'settings'>('home');
-  const [statsView, setStatsView] = useState<'overview' | 'muscles' | 'tests' | 'drills' | 'exercises' | 'gps' | 'achievements' | 'comparison' | 'report' | 'journal'>('overview');
+  const [statsView, setStatsView] = useState<'overview' | 'muscles' | 'load' | 'tests' | 'drills' | 'exercises' | 'gps' | 'achievements' | 'comparison' | 'report' | 'journal' | 'video'>('overview');
   const [sheetOpen, setSheetOpen] = useState(false);
   const [activeKind, setActiveKind] = useState<SessionKind | null>(null);
   const [activePlanId, setActivePlanId] = useState<string | null>(null);
@@ -105,6 +109,7 @@ export default function App() {
   const [foot, setFoot] = useState<'Sağ' | 'Sol'>('Sağ');
   const [title, setTitle] = useState('Üst Vücut & Core');
   const [minutes, setMinutes] = useState('45');
+  const [sessionRpe, setSessionRpe] = useState('');
   const [note, setNote] = useState('');
   const [score, setScore] = useState('');
   const [matchEventMinute, setMatchEventMinute] = useState('');
@@ -224,6 +229,7 @@ export default function App() {
     setSheetOpen(false);
     setTitle(kind === 'gym' ? 'Kuvvet antrenmanı' : kind === 'pitch' ? 'Teknik çalışma' : kind === 'match' ? 'Haftalık maç' : LABELS[kind]);
     setMinutes(kind === 'rest' ? '0' : '45');
+    setSessionRpe('');
     setNote('');
     setScore('');
     setMatchEvents([]);
@@ -425,6 +431,11 @@ export default function App() {
       setToast('Süre 0–600 dakika arasında olmalı.');
       return;
     }
+    const parsedSessionRpe = sessionRpe === '' ? undefined : Number(sessionRpe);
+    if (parsedSessionRpe !== undefined && (!Number.isInteger(parsedSessionRpe) || parsedSessionRpe < 0 || parsedSessionRpe > 10)) {
+      setToast('Seans zorluğu 0–10 arasında olmalı.');
+      return;
+    }
     if (savingSession) return;
     const mediaItems = activeKind === 'match' ? pendingMatchMedia : [];
     const mediaIds = mediaItems.map((item) => item.id);
@@ -434,6 +445,7 @@ export default function App() {
       kind: activeKind,
       title: title.trim() || LABELS[activeKind],
       minutes: Math.round(duration),
+      ...(parsedSessionRpe !== undefined ? { sessionRpe: parsedSessionRpe } : {}),
       xp: XP_REWARDS[activeKind],
       date: today,
       note: note.trim(),
@@ -467,6 +479,12 @@ export default function App() {
     setToast(activeKind === 'gym' && loggedExercises.length === 0
       ? 'Genel Gym kaydı eklendi. Kas analizi için sonraki kayıtta hareket detayı ekleyebilirsin.'
       : `${LABELS[session.kind]} kaydı eklendi · +${session.xp} XP`);
+  };
+
+  const updateSessionRpe = (sessionId: string, sessionRpe: number | undefined) => {
+    if (sessionRpe !== undefined && (!Number.isInteger(sessionRpe) || sessionRpe < 0 || sessionRpe > 10)) return;
+    setData((current) => ({ ...current, sessions: current.sessions.map((session) => session.id === sessionId ? { ...session, ...(sessionRpe === undefined ? { sessionRpe: undefined } : { sessionRpe }) } : session) }));
+    setToast(sessionRpe === undefined ? 'Seans RPE puanı kaldırıldı.' : 'Seans RPE puanı kaydedildi.');
   };
 
   const toggleGoal = (goalId: string) => {
@@ -524,12 +542,12 @@ export default function App() {
       {(data.workoutTemplates?.length ?? 0) > 0 && <section className="card home-templates"><div className="section-head compact"><div><p className="eyebrow">TEK DOKUNUŞLA BAŞLAT</p><h2>Kayıtlı şablonlar</h2></div><span>⚡</span></div><div className="home-templates__list">{data.workoutTemplates!.slice(0, 4).map((template) => <button type="button" key={template.id} onClick={() => startWorkoutTemplate(template)} aria-label={`${template.name} şablonunu başlat`}><span>{template.kind === 'gym' ? '🏋️' : '⚽'}</span><b>{template.name}</b><small>{template.minutes} dk · {template.exercises?.length ?? 0} hareket</small></button>)}</div>{(data.workoutTemplates?.length ?? 0) > 4 && <p className="field-help">İlk 4 şablon gösteriliyor; diğerleri seans penceresinde bulunur.</p>}</section>}
       <section className="card momentum"><div className="section-head compact"><div><p className="eyebrow">BU HAFTAKİ MOMENTUM</p><h2>{new Set(data.sessions.filter((session) => session.date >= weekStart && session.date <= weekEnd).map((session) => session.date)).size}/5 seans</h2></div><span>⚡</span></div><div className="week-row">{weekDays.map((day) => <div key={day.key} className="week-day"><span>{day.label}</span><i className={day.active ? 'done' : ''}>{day.active ? '✓' : '·'}</i></div>)}</div></section>
       <section className="card goals"><div className="section-head compact"><div><p className="eyebrow">BUGÜNÜN HEDEFLERİ</p><h2>{todayGoals.length}/{GOALS.length}</h2></div><span>🎯</span></div>{GOALS.map((goal) => <label key={goal.id} className="goal-row"><input type="checkbox" checked={todayGoals.includes(goal.id)} onChange={() => toggleGoal(goal.id)} /><span><b>{goal.title}</b><small>{goal.detail}</small></span></label>)}</section>
-      <section className="card recent"><div className="section-head compact"><div><p className="eyebrow">SON KAYITLAR</p><h2>Gelişimin</h2></div><button className="text-button" onClick={() => setTab('calendar')}>Tümünü gör</button></div>{data.sessions.slice(0, 3).map((session) => <SessionRow key={session.id} session={session} />)}{!data.sessions.length && <p className="empty-copy">İlk antrenmanını kaydet, gelişimin burada görünsün.</p>}</section>
+      <section className="card recent"><div className="section-head compact"><div><p className="eyebrow">SON KAYITLAR</p><h2>Gelişimin</h2></div><button className="text-button" onClick={() => setTab('calendar')}>Tümünü gör</button></div>{data.sessions.slice(0, 3).map((session) => <SessionRow key={session.id} session={session} onSessionRpeChange={data.demoMode ? undefined : updateSessionRpe} />)}{!data.sessions.length && <p className="empty-copy">İlk antrenmanını kaydet, gelişimin burada görünsün.</p>}</section>
     </>
   );
 
   const renderCalendar = () => (
-    <><header className="topbar"><div><p className="eyebrow">TAKVİM</p><h1>Antrenman günlüğü</h1></div><div className="calendar-header-actions"><button className="secondary-button" type="button" onClick={exportUpcomingCalendar}>Takvime aktar · .ics</button><span className="streak">🔥 {streak} gün</span></div></header><WeeklyPlanner items={data.weeklyPlan ?? []} onAdd={addPlanItem} onDelete={deletePlanItem} onStart={startPlanItem} /><section className="card momentum"><p className="eyebrow">BU HAFTA</p><h2>{weekDays.filter((day) => day.active).length} aktif gün</h2><div className="week-row">{weekDays.map((day) => <div key={day.key} className="week-day"><span>{day.label}</span><i className={day.active ? 'done' : ''}>{day.active ? '✓' : '·'}</i></div>)}</div></section><section className="card recent"><div className="section-head compact"><div><p className="eyebrow">KAYIT ARŞİVİ</p><h2>{data.sessions.length} çalışma</h2></div><button className="text-button" onClick={() => setSheetOpen(true)}>+ Ekle</button></div>{data.sessions.length ? data.sessions.map((session) => <SessionRow key={session.id} session={session} />) : <p className="empty-copy">Henüz kayıt yok. İlk çalışmanı ekle.</p>}</section></>
+    <><header className="topbar"><div><p className="eyebrow">TAKVİM</p><h1>Antrenman günlüğü</h1></div><div className="calendar-header-actions"><button className="secondary-button" type="button" onClick={exportUpcomingCalendar}>Takvime aktar · .ics</button><span className="streak">🔥 {streak} gün</span></div></header><WeeklyPlanner items={data.weeklyPlan ?? []} onAdd={addPlanItem} onDelete={deletePlanItem} onStart={startPlanItem} /><section className="card momentum"><p className="eyebrow">BU HAFTA</p><h2>{weekDays.filter((day) => day.active).length} aktif gün</h2><div className="week-row">{weekDays.map((day) => <div key={day.key} className="week-day"><span>{day.label}</span><i className={day.active ? 'done' : ''}>{day.active ? '✓' : '·'}</i></div>)}</div></section><section className="card recent"><div className="section-head compact"><div><p className="eyebrow">KAYIT ARŞİVİ</p><h2>{data.sessions.length} çalışma</h2></div><button className="text-button" onClick={() => setSheetOpen(true)}>+ Ekle</button></div>{data.sessions.length ? data.sessions.map((session) => <SessionRow key={session.id} session={session} onSessionRpeChange={data.demoMode ? undefined : updateSessionRpe} />) : <p className="empty-copy">Henüz kayıt yok. İlk çalışmanı ekle.</p>}</section></>
   );
 
   const renderStats = () => (
@@ -537,12 +555,14 @@ export default function App() {
       <header className="topbar"><div><p className="eyebrow">İSTATİSTİK</p><h1>Gelişim özeti</h1></div><span className="level-badge">Lv.{level}</span></header>
       <div className="segmented-control" role="tablist" aria-label="İstatistik görünümü">
         {([
-          ['overview', 'Genel'], ['muscles', 'Kas yükü'], ['tests', 'Testler'],
-          ['drills', 'Drill'], ['exercises', 'Hareket'], ['gps', 'GPS'], ['achievements', 'Rozetler'], ['comparison', 'Hafta'], ['report', 'Koç raporu'], ['journal', 'Sezon günlüğü'],
+          ['overview', 'Genel'], ['muscles', 'Kas grupları'], ['load', 'Seans yükü'], ['tests', 'Testler'],
+          ['drills', 'Drill'], ['exercises', 'Hareket'], ['gps', 'GPS'], ['achievements', 'Rozetler'], ['comparison', 'Hafta'], ['report', 'Koç raporu'], ['journal', 'Sezon günlüğü'], ['video', 'Video analizi'],
         ] as const).map(([view, label]) => <button key={view} role="tab" aria-selected={statsView === view} className={statsView === view ? 'active' : ''} onClick={() => setStatsView(view)}>{label}</button>)}
       </div>
-      {statsView === 'report' ? <CoachReport data={data} />
+      {statsView === 'video' ? <MatchVideoAnalysis />
+      : statsView === 'report' ? <CoachReport data={data} />
       : statsView === 'journal' ? <SeasonJournal data={data} />
+      : statsView === 'load' ? <TrainingLoad sessions={data.sessions} demoMode={data.demoMode} />
       : statsView === 'muscles' ? (
         <MuscleAnalysis sessions={data.sessions} weekStart={weekStart} onAddGym={() => openAction('gym')} />
       ) : statsView === 'tests' ? (
@@ -562,7 +582,7 @@ export default function App() {
           <div className="stats-grid"><StatCard icon="⚡" value={String(totalXp)} label="Toplam XP" /><StatCard icon="📅" value={String(data.sessions.length)} label="Toplam seans" /><StatCard icon="🔥" value={String(streak)} label="Seri günü" /><StatCard icon="⏱️" value={`${data.sessions.reduce((sum, session) => sum + session.minutes, 0)}′`} label="Toplam süre" /></div>
           <section className="card"><p className="eyebrow">ÇALIŞMA DAĞILIMI</p><h2>Seans türleri</h2>{ACTIONS.map((action) => { const count = data.sessions.filter((session) => session.kind === action.kind).length; return <div key={action.kind} className="bar-row"><span>{action.icon} {action.label.replace('+ ', '')}</span><div className="bar"><i style={{ width: `${data.sessions.length ? Math.min(100, (count / data.sessions.length) * 100) : 0}%` }} /></div><b>{count}</b></div>; })}</section>
           <section className="card"><div className="section-head compact"><div><p className="eyebrow">KUVVET DETAYI</p><h2>Kas gruplarını incele</h2></div><span>💪</span></div><p className="empty-copy">Hareket, set, tekrar, ağırlık ve algılanan efor bilgilerini kaydedip haftalık tahmini kas yükünü gör.</p><button className="secondary-button full-button" onClick={() => setStatsView('muscles')}>Kas yükü raporunu aç</button></section>
-          <div className="feature-shortcuts"><button onClick={() => setStatsView('drills')}><span>⚽</span><b>Görselli drill’ler</b><small>Saha çizimleriyle çalışma seç</small></button><button onClick={() => setStatsView('exercises')}><span>💪</span><b>Hareket galerisi</b><small>Kas grubuna göre ara</small></button><button onClick={() => setStatsView('gps')}><span>⌁</span><b>GPS rotaları</b><small>GPX içe aktar ve haritada gör</small></button><button onClick={() => setStatsView('achievements')}><span>✦</span><b>İlerleme & hedefler</b><small>Kişisel kilometre taşları</small></button><button onClick={() => setStatsView('comparison')}><span>↔</span><b>Hafta kıyasla</b><small>Eşit gün aralıklarını karşılaştır</small></button></div>
+          <div className="feature-shortcuts"><button onClick={() => setStatsView('load')}><span>📊</span><b>Seans yükü</b><small>RPE × dakika ile kişisel trend</small></button><button onClick={() => setStatsView('drills')}><span>⚽</span><b>Görselli drill’ler</b><small>Saha çizimleriyle çalışma seç</small></button><button onClick={() => setStatsView('exercises')}><span>💪</span><b>Hareket galerisi</b><small>Kas grubuna göre ara</small></button><button onClick={() => setStatsView('gps')}><span>⌁</span><b>GPS rotaları</b><small>GPX içe aktar ve haritada gör</small></button><button onClick={() => setStatsView('achievements')}><span>✦</span><b>İlerleme & hedefler</b><small>Kişisel kilometre taşları</small></button><button onClick={() => setStatsView('comparison')}><span>↔</span><b>Hafta kıyasla</b><small>Eşit gün aralıklarını karşılaştır</small></button></div>
         </>
       )}
     </>
@@ -713,7 +733,7 @@ export default function App() {
   }
 
   return (
-    <div className="app-shell">
+    <div className={`app-shell ${tab === 'stats' && statsView === 'video' ? 'app-shell--video' : ''}`}>
       <main className="page-content" id="main-content">
         {tab === 'home' && renderHome()}
         {tab === 'calendar' && renderCalendar()}
@@ -733,6 +753,12 @@ export default function App() {
         <label className="field-label">Çalışma adı<input value={title} onChange={(event) => setTitle(event.target.value)} maxLength={60} /></label>
         {activeKind === 'match' && <><label className="field-label">Skor<input value={score} onChange={(event) => setScore(event.target.value)} placeholder="2-1" /></label><section className="match-event-editor"><div className="section-head compact"><div><p className="eyebrow">MAÇ RAPORU</p><h2>Olay zaman çizelgesi</h2></div><span>⚽</span></div><p className="field-help">Gol, asist, kart ve değişiklikleri gerçekleştiği dakikayla ekle. Bu alanlar oyuncu notudur; takım istatistiği yerine geçmez.</p><div className="match-event-form"><label className="field-label">Dakika<input aria-label="Olay dakikası" type="number" min="0" max="150" value={matchEventMinute} onChange={(event) => setMatchEventMinute(event.target.value)} placeholder="45" /></label><label className="field-label">Olay<select aria-label="Maç olayı" value={matchEventType} onChange={(event) => setMatchEventType(event.target.value as MatchEventType)}>{Object.entries(MATCH_EVENT_LABELS).map(([key, label]) => <option value={key} key={key}>{label}</option>)}</select></label></div><label className="field-label">Oyuncu / kısa not<input aria-label="Olay ayrıntısı" value={matchEventDetail} onChange={(event) => setMatchEventDetail(event.target.value)} maxLength={100} placeholder="Örn. asist: Deniz" /></label><button type="button" className="secondary-button full-button" onClick={addMatchEvent}>+ Maç olayını ekle</button>{matchEvents.length > 0 && <ol className="match-event-list">{matchEvents.map((event) => <li key={event.id}><time>{event.minute}′</time><span><b>{MATCH_EVENT_LABELS[event.type]}</b>{event.detail && <small>{event.detail}</small>}</span><button type="button" className="remove-exercise" aria-label={`${event.minute}. dakika olayını kaldır`} onClick={() => setMatchEvents((current) => current.filter((item) => item.id !== event.id))}>×</button></li>)}</ol>}</section><MatchMediaPicker items={pendingMatchMedia} onChange={setPendingMatchMedia} /></>}
         <label className="field-label">Süre (dakika)<input type="number" min="0" max="600" value={minutes} onChange={(event) => setMinutes(event.target.value)} /></label>
+        {activeKind !== 'rest' && <><label className="field-label" htmlFor="session-rpe">Seansın genel zorluğu · RPE (isteğe bağlı)
+          <select id="session-rpe" value={sessionRpe} onChange={(event) => setSessionRpe(event.target.value)}>
+            <option value="">Henüz değerlendirmedim</option>
+            {SESSION_RPE_LABELS.map((label, value) => <option value={value} key={value}>{label}</option>)}
+          </select>
+        </label><p className="field-help session-rpe-help">Mümkünse seans bittikten yaklaşık 30 dk sonra genel eforunu puanla. Şimdi boş bırakıp takvim kaydındaki RPE menüsünden sonra ekleyebilirsin.</p></>}
         {(activeKind === 'gym' || activeKind === 'pitch') && <section className="template-tools"><div className="section-head compact"><div><p className="eyebrow">HIZLI BAŞLAT</p><h2>Şablonlar</h2></div><span>⚡</span></div>{activeKind === 'gym' && data.sessions.some((session) => session.kind === 'gym' && session.exercises?.length) && <button type="button" className="secondary-button full-button" onClick={copyLastGymWorkout}>Son gym antrenmanını kopyala</button>}{(data.workoutTemplates ?? []).filter((template) => template.kind === activeKind).map((template) => <div className="template-row" key={template.id}><button type="button" className="template-apply" onClick={() => applyTemplate(template)}><b>{template.name}</b><small>{template.minutes} dk · {template.exercises?.length ?? 0} hareket</small></button><button type="button" className="remove-exercise" aria-label={`${template.name} şablonunu sil`} onClick={() => deleteWorkoutTemplate(template.id)}>×</button></div>)}<label className="field-label">Bu kaydı şablon olarak sakla<input value={templateName} onChange={(event) => setTemplateName(event.target.value)} maxLength={48} placeholder={title || 'Şablon adı'} /></label><button type="button" className="secondary-button full-button" onClick={saveWorkoutTemplate}>Şablonu kaydet</button></section>}
         {activeKind === 'gym' && <ExerciseLogger draft={exerciseDraft} setDraft={setExerciseDraft} setDraftValue={setDraft} setSetDraft={setSetDraft} pendingSets={pendingSets} onAddSet={addSet} onRemoveSet={(id) => setPendingSets((current) => current.filter((set) => set.id !== id))} entries={loggedExercises} onAdd={addExercise} onRemove={(id) => setLoggedExercises((current) => current.filter((entry) => entry.id !== id))} />}
         {activeKind === 'gym' && restRemaining !== null && <div className="rest-timer" role="status" aria-live="polite"><div><small>SET ARASI DİNLENME</small><strong>{Math.floor(restRemaining / 60)}:{String(restRemaining % 60).padStart(2, '0')}</strong></div><button type="button" className="secondary-button" onClick={() => setRestRemaining(null)}>Durdur</button></div>}
@@ -891,10 +917,11 @@ function ProfileForm(props: { name: string; setName: (value: string) => void; po
   return <form className="profile-form" onSubmit={(event) => { event.preventDefault(); props.onSave(); }}><label className="field-label">Ad soyad<input required value={props.name} onChange={(event) => props.setName(event.target.value)} placeholder="Örn. Deniz Yılmaz" autoComplete="name" /></label><div className="form-grid"><label className="field-label">Mevki<select value={props.position} onChange={(event) => props.setPosition(event.target.value)}>{['Kaleci', 'Defans', 'Orta saha', 'Kanat', 'Forvet'].map((option) => <option key={option}>{option}</option>)}</select></label><label className="field-label">Baskın ayak<select value={props.foot} onChange={(event) => props.setFoot(event.target.value as 'Sağ' | 'Sol')}><option>Sağ</option><option>Sol</option></select></label></div><button className="primary-button full-button" type="submit" disabled={!props.name.trim()}>Profilimi kaydet →</button></form>;
 }
 
-function SessionRow({ session }: { session: TrainingSession }) {
+function SessionRow({ session, onSessionRpeChange }: { session: TrainingSession; onSessionRpeChange?: (sessionId: string, sessionRpe: number | undefined) => void }) {
   const icon: Record<SessionKind, string> = { gym: '🏋️', pitch: '⚽', match: '🏟️', gps: '🏃', timer: '⏱️', recovery: '🧘', rest: '🌙' };
   const exerciseCount = session.exercises?.length ?? 0;
-  return <div className="session-row"><span className="session-icon">{icon[session.kind]}</span><span className="session-info"><b>{session.title}</b><small>{LABELS[session.kind]} · {shortDate(session.date)}{session.minutes ? ` · ${session.minutes} dk` : ''}{session.score ? ` · ${session.score}` : ''}{exerciseCount ? ` · ${exerciseCount} hareket` : ''}</small>{session.matchEvents?.length ? <ol className="session-event-timeline">{[...session.matchEvents].sort((a, b) => a.minute - b.minute).map((event) => <li key={event.id}><time>{event.minute}′</time><span>{MATCH_EVENT_LABELS[event.type]}{event.detail ? ` · ${event.detail}` : ''}</span></li>)}</ol> : null}{session.voiceNoteId && <VoiceNotePlayback id={session.voiceNoteId} />}{session.matchMediaIds?.length ? <MatchMediaGallery ids={session.matchMediaIds} /> : null}</span><span className="session-xp">+{session.xp} XP</span></div>;
+  const validRpe = session.sessionRpe !== undefined && Number.isInteger(session.sessionRpe) && session.sessionRpe >= 0 && session.sessionRpe <= 10 ? session.sessionRpe : undefined;
+  return <div className="session-row"><span className="session-icon">{icon[session.kind]}</span><span className="session-info"><b>{session.title}</b><small>{LABELS[session.kind]} · {shortDate(session.date)}{session.minutes ? ` · ${session.minutes} dk` : ''}{validRpe !== undefined && session.minutes > 0 && session.kind !== 'rest' ? ` · RPE ${validRpe} · ${fmtSessionLoad(session.minutes, validRpe)} AU` : ''}{session.score ? ` · ${session.score}` : ''}{exerciseCount ? ` · ${exerciseCount} hareket` : ''}</small>{onSessionRpeChange && session.kind !== 'rest' && session.minutes > 0 && <label className="session-rpe-inline"><span>Seans RPE</span><select aria-label={`${session.title} seans RPE puanı`} value={validRpe === undefined ? '' : String(validRpe)} onChange={(event) => onSessionRpeChange(session.id, event.target.value === '' ? undefined : Number(event.target.value))}><option value="">Sonradan ekle</option>{SESSION_RPE_LABELS.map((label, value) => <option value={value} key={value}>{label}</option>)}</select></label>}{session.matchEvents?.length ? <ol className="session-event-timeline">{[...session.matchEvents].sort((a, b) => a.minute - b.minute).map((event) => <li key={event.id}><time>{event.minute}′</time><span>{MATCH_EVENT_LABELS[event.type]}{event.detail ? ` · ${event.detail}` : ''}</span></li>)}</ol> : null}{session.voiceNoteId && <VoiceNotePlayback id={session.voiceNoteId} />}{session.matchMediaIds?.length ? <MatchMediaGallery ids={session.matchMediaIds} /> : null}</span><span className="session-xp">+{session.xp} XP</span></div>;
 }
 
 function PerformanceTests({ records, targets, onSave, onTargetChange }: { records: SkillTestRecord[]; targets: Record<string, number>; onSave: (record: Omit<SkillTestRecord, 'id' | 'date'>) => void; onTargetChange: (testId: string, target: number | null) => void }) {

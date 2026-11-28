@@ -1,0 +1,14 @@
+name = "hbkspor-match-analysis-api"
+main = "src/worker.ts"
+compatibility_date = "2026-11-06"
+
+[vars]
+# Replace with the exact HTTPS origin(s) that should call this API.
+ALLOWED_ORIGINS = "https://your-hbkspor-pages-origin.example"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "prod-d1-tutorial"
+# Copy the existing D1 database ID from the user's d1-get-started Cloudflare config.
+# Never use a placeholder here for a deployment.
+database_id = "REPLACE_WITH_EXISTING_D1_DATABASE_ID"
